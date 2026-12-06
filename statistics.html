@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Statistics</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <h1>Task Statistics</h1>
+    <p>Statistics page implemented by student ID: <strong id="author-id">73403</strong></p>
+
+    <button id="refresh-button">Refresh Statistics</button>
+    <p id="last-updated"></p>
+
+    <h2>Summary</h2>
+    <ul>
+        <li>Total tasks: <strong id="total-tasks">-</strong></li>
+        <li>Completed tasks: <strong id="completed-tasks">-</strong></li>
+        <li>Incomplete tasks: <strong id="incomplete-tasks">-</strong></li>
+        <li>Completed percentage: <strong id="completed-percent">-</strong></li>
+    </ul>
+
+    <h2>Tasks per category</h2>
+    <ul id="category-stats"></ul>
+
+    <p><a href="index.html">Back to Task Manager</a></p>
+
+    <script>
+        let config;
+
+        // 1. read the public Supabase settings from config.json
+        async function loadConfig() {
+            const response = await fetch("config.json");
+            config = await response.json();
+            loadStatistics();
+        }
+
+        // 2. get data from Supabase and calculate the statistics
+        async function loadStatistics() {
+
+            const headers = {
+                apikey: config.supabasePublishableKey
+            };
+
+            // GET /tasks?select=*,categories(name)
+            const tasksResponse = await fetch(
+                `${config.supabaseUrl}/rest/v1/tasks?select=*,categories(name)`,
+                { headers: headers }
+            );
+            const tasks = await tasksResponse.json();
+
+            // GET /categories?select=*  (so categories with 0 tasks are shown too)
+            const categoriesResponse = await fetch(
+                `${config.supabaseUrl}/rest/v1/categories?select=*`,
+                { headers: headers }
+            );
+            const categories = await categoriesResponse.json();
+
+            // totals
+            const total = tasks.length;
+            const completed = tasks.filter(task => task.completed).length;
+            const incomplete = total - completed;
+            const percent = total === 0 ? 0 : (completed / total) * 100;
+
+            document.getElementById("total-tasks").textContent = total;
+            document.getElementById("completed-tasks").textContent = completed;
+            document.getElementById("incomplete-tasks").textContent = incomplete;
+            document.getElementById("completed-percent").textContent = percent.toFixed(1) + "%";
+
+            // tasks per category
+            const list = document.getElementById("category-stats");
+            list.innerHTML = "";
+
+            categories.forEach(category => {
+                const count = tasks.filter(task => task.category_id === category.id).length;
+                list.innerHTML += `<li>${category.name}: <strong>${count}</strong></li>`;
+            });
+
+            const noCategory = tasks.filter(task => task.category_id === null).length;
+            if (noCategory > 0) {
+                list.innerHTML += `<li>No category: <strong>${noCategory}</strong></li>`;
+            }
+
+            document.getElementById("last-updated").textContent =
+                "Last updated: " + new Date().toLocaleTimeString();
+        }
+
+        // 3. the Refresh Statistics button loads the newest data again
+        document
+            .getElementById("refresh-button")
+            .addEventListener("click", loadStatistics);
+
+        loadConfig();
+    </script>
+
+</body>
+</html>
