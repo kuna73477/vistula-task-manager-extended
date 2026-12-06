@@ -23,23 +23,47 @@
 
         <label for="task-description">Description</label>
         <textarea id="task-description" name="description" rows="4" placeholder="Optional details"></textarea>
+        <label for="task-category">Category</label>
+        <select id="task-category" required></select>
 
         <div class="form-actions">
           <button type="submit" id="task-submit">Add task</button>
           <button type="button" id="task-cancel" hidden>Cancel edit</button>
         </div>
       </form>
+        <form id="category-form">
+        <h2>Add a category</h2>
+        <label for="category-name">Name</label>
+        <input type="text" id="category-name" required placeholder="Sport">
+        <div class="form-actions"><button type="submit">Add category</button></div>
+      </form>
+
+      <h2>Categories</h2>
+      <ul id="category-list"></ul>
 
       <p id="status-message" role="status" aria-live="polite"></p>
     </aside>
 
     <section class="content">
       <h2>Tasks</h2>
+            <div class="filters">
+        <label>Category
+          <select id="filter-category"><option value="">All categories</option></select>
+        </label>
+        <label>Status
+          <select id="filter-status">
+            <option value="">All</option>
+            <option value="false">Incomplete</option>
+            <option value="true">Completed</option>
+          </select>
+        </label>
+      </div>
       <div id="task-list"></div>
     </section>
   </main>
 
   <footer class="footer">
+    <a href="statistics.html">Statistics</a>
     <a id="contribution-link" href="contribution.html">Contribution page</a>
   </footer>
 

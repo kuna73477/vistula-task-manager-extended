@@ -8,6 +8,13 @@ const cancelButton = document.getElementById('task-cancel');
 const formHeading = document.getElementById('form-heading');
 const taskList = document.getElementById('task-list');
 const statusMessage = document.getElementById('status-message');
+const categorySelect = document.getElementById('task-category');
+const categoryForm = document.getElementById('category-form');
+const categoryNameInput = document.getElementById('category-name');
+const categoryList = document.getElementById('category-list');
+const filterCategory = document.getElementById('filter-category');
+const filterStatus = document.getElementById('filter-status');
+let categories = [];
 
 let config = null;
 let editingTask = null; // the task currently being edited, or null when adding
@@ -19,8 +26,8 @@ function showStatus(message, type = 'info') {
   statusMessage.className = type;
 }
 
-function apiUrl(query = '') {
-  return `${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/${config.tableName}${query}`;
+function apiUrl(table, query = '') {
+  return `${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/${table}${query}`;
 }
 
 function headers(extra = {}) {
@@ -37,8 +44,8 @@ function headers(extra = {}) {
   return h;
 }
 
-async function request(query, options = {}) {
-  const response = await fetch(apiUrl(query), {
+async function request(table, query, options = {}) {
+  const response = await fetch(apiUrl(table, query), {
     ...options,
     headers: headers(options.headers),
   });
@@ -56,21 +63,40 @@ async function request(query, options = {}) {
 
 // ---------- REST API operations ----------
 
-// GET /tasks?select=*
+// GET /categories?select=*
+function getCategories() {
+  return request('categories', '?select=*&order=id.asc');
+}
+
+// POST /categories
+async function createCategory(name) {
+  const rows = await request('categories', '', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ name }),
+  });
+  return rows[0];
+}
+
+// GET /tasks?select=*,categories(name)
+// plus optional filters: &category_id=eq.1  and/or  &completed=eq.false
 function getAllTasks() {
-  return request('?select=*&order=id.asc');
+  let query = '?select=*,categories(name)&order=id.asc';
+  if (filterCategory.value) query += `&category_id=eq.${filterCategory.value}`;
+  if (filterStatus.value) query += `&completed=eq.${filterStatus.value}`;
+  return request('tasks', query);
 }
 
 // GET /tasks?id=eq.1&select=*
 async function getTask(id) {
-  const rows = await request(`?id=eq.${id}&select=*`);
+  const rows = await request('tasks', `?id=eq.${id}&select=*`);
   if (!rows || rows.length === 0) throw new Error(`Task ${id} not found`);
   return rows[0];
 }
 
 // POST /tasks
 async function createTask(task) {
-  const rows = await request('', {
+  const rows = await request('tasks', '', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify(task),
@@ -78,19 +104,19 @@ async function createTask(task) {
   return rows[0];
 }
 
-// PUT /tasks?id=eq.1 – sends the complete record
-async function saveTask(task) {
-  const rows = await request(`?id=eq.${task.id}`, {
-    method: 'PUT',
+// PATCH /tasks?id=eq.1 – sends only the fields that change (incl. category_id)
+async function updateTask(id, changes) {
+  const rows = await request('tasks', `?id=eq.${id}`, {
+    method: 'PATCH',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(task),
+    body: JSON.stringify(changes),
   });
   return rows[0];
 }
 
 // DELETE /tasks?id=eq.1
 function deleteTask(id) {
-  return request(`?id=eq.${id}`, { method: 'DELETE' });
+  return request('tasks', `?id=eq.${id}`, { method: 'DELETE' });
 }
 
 // ---------- Rendering ----------
@@ -121,6 +147,10 @@ function renderTasks(tasks) {
     status.className = 'task-status';
     status.textContent = task.completed ? 'Completed' : 'Not completed';
 
+    const category = document.createElement('span');
+    category.className = 'task-category';
+    category.textContent = task.categories ? task.categories.name : 'No category';
+
     const actions = document.createElement('div');
     actions.className = 'task-actions';
     actions.append(
@@ -129,8 +159,32 @@ function renderTasks(tasks) {
       makeButton('delete-task', 'Delete'),
     );
 
-    item.append(title, description, status, actions);
+    item.append(title, category, description, status, actions);;
     taskList.appendChild(item);
+  }
+}
+
+function renderCategories() {
+  const keepFilter = filterCategory.value;
+  categorySelect.innerHTML = '';
+  filterCategory.innerHTML = '<option value="">All categories</option>';
+  categoryList.innerHTML = '';
+  for (const c of categories) {
+    categorySelect.add(new Option(c.name, c.id));
+    filterCategory.add(new Option(c.name, c.id));
+    const li = document.createElement('li');
+    li.textContent = `${c.name} (id ${c.id})`;
+    categoryList.appendChild(li);
+  }
+  filterCategory.value = keepFilter;
+}
+
+async function loadCategories() {
+  try {
+    categories = await getCategories();
+    renderCategories();
+  } catch (err) {
+    showStatus(`Could not load categories: ${err.message}`, 'error');
   }
 }
 
@@ -167,6 +221,7 @@ function startEditing(task) {
   editingTask = task;
   titleInput.value = task.title;
   descriptionInput.value = task.description || '';
+  categorySelect.value = task.category_id ?? '';
   formHeading.textContent = `Edit task #${task.id}`;
   submitButton.textContent = 'Save changes';
   cancelButton.hidden = false;
@@ -177,6 +232,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const title = titleInput.value.trim();
   const description = descriptionInput.value.trim();
+  const category_id = Number(categorySelect.value) || null;
   if (!title) {
     showStatus('Title is required.', 'error');
     return;
@@ -185,10 +241,10 @@ form.addEventListener('submit', async (event) => {
   submitButton.disabled = true;
   try {
     if (editingTask) {
-      await saveTask({ ...editingTask, title, description });
+      await updateTask(editingTask.id, { title, description, category_id });
       showStatus('Task updated.', 'success');
     } else {
-      await createTask({ title, description, completed: false });
+      await createTask({ title, description, completed: false, category_id });
       showStatus('Task added.', 'success');
     }
     resetForm();
@@ -220,7 +276,7 @@ taskList.addEventListener('click', async (event) => {
       showStatus(`Editing task #${id}.`);
     } else if (button.classList.contains('toggle-task')) {
       const task = await getTask(id);
-      await saveTask({ ...task, completed: !task.completed });
+      await updateTask(id, { completed: !task.completed });
       showStatus(task.completed ? 'Task marked incomplete.' : 'Task completed.', 'success');
       await loadTasks();
     } else if (button.classList.contains('delete-task')) {
@@ -237,6 +293,23 @@ taskList.addEventListener('click', async (event) => {
   }
 });
 
+categoryForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = categoryNameInput.value.trim();
+  if (!name) return;
+  try {
+    await createCategory(name);
+    categoryForm.reset();
+    await loadCategories();
+    showStatus(`Category "${name}" added.`, 'success');
+  } catch (err) {
+    showStatus(`Could not add category: ${err.message}`, 'error');
+  }
+});
+
+filterCategory.addEventListener('change', loadTasks);
+filterStatus.addEventListener('change', loadTasks);
+
 // ---------- Start ----------
 
 async function init() {
@@ -249,6 +322,7 @@ async function init() {
     return;
   }
   showStatus('Loading tasks…');
+  await loadCategories();
   const tasks = await loadTasks();
   if (statusMessage.className !== 'error') {
     showStatus(`Loaded ${tasks.length} task(s).`);

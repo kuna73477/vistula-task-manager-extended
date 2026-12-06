@@ -71,7 +71,7 @@ form label {
   font-size: 0.9rem;
 }
 
-form input, form textarea {
+form input, form textarea, form select {
   width: 100%;
   padding: 8px;
   font: inherit;
@@ -156,3 +156,11 @@ button:disabled { opacity: 0.6; cursor: wait; }
   padding: 8px 16px 32px;
   text-align: center;
 }
+
+/* ---------- Categories & filters ---------- */
+
+#category-form { margin-top: 16px; }
+#category-list { margin: 0 0 16px; padding-left: 20px; }
+.filters { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.filters select { margin-left: 4px; padding: 4px; font: inherit; }
+.task-category { grid-column: 1 / -1; font-size: 0.8rem; font-weight: 600; color: #2563eb; }
